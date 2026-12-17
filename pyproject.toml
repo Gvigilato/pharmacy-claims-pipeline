@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "claims-pipeline"
+version = "0.1.0"
+description = "Pharmacy claims metrics, chain recommendation and most prescribed quantities"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+claims-pipeline = "claims_pipeline.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
