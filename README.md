@@ -67,6 +67,11 @@ which case silver and quarantine are published but gold is not.
 
 ### Output
 
+Every layer is stored as plain files on local disk, under `--output` (default
+`output/`, relative to the directory the command runs from). The folder is
+created by the first run, is not versioned (it is in `.gitignore`), and is
+rebuilt on every run. The bronze input is only read from `data/`, never copied.
+
 ```
 output/
 ├── silver/            clean, deduplicated records (NDJSON); claims gain chain, unit_price, is_reverted, reverted_at
@@ -217,18 +222,51 @@ and the SQL reconciliation matches with 0 mismatches.
 
 ## Architecture
 
+Two independent stages that communicate only through files on disk.
+
+```mermaid
+flowchart LR
+    subgraph BRONZE["Bronze · data/ (read-only)"]
+        direction TB
+        P["pharmacies/*.csv"]
+        C["claims/*.json"]
+        R["reverts/*.json"]
+    end
+
+    subgraph SILVER_STAGE["Silver stage · --stage silver"]
+        direction TB
+        PARSE["Parse + validate<br/>pharmacies: main process<br/>claims, reverts: process pool, one task per file"]
+        BUILD["Dedup (last write wins) → scope<br/>→ revert matching → enrichment"]
+        PARSE --> BUILD
+    end
+
+    subgraph GOLD_STAGE["Gold stage · --stage gold"]
+        direction TB
+        AGG["Goals 2, 3 and 4"]
+        GATE{"Quality gate<br/>8 checks"}
+        AGG --> GATE
+    end
+
+    subgraph OUT["Local disk · output/ (generated, git-ignored)"]
+        direction TB
+        S[("silver/*.ndjson")]
+        Q[("quarantine/*.ndjson")]
+        G[("gold/*.json")]
+        REP[("_run_report.json")]
+    end
+
+    P & C & R --> PARSE
+    BUILD -- "valid records" --> S
+    BUILD -- "rejects + reason" --> Q
+    S -- "read back from disk" --> AGG
+    GATE -- "pass" --> G
+    GATE -- "fail: gold not published, exit 1" --> REP
+    GATE -- "pass" --> REP
 ```
- bronze (input dirs, read-only)
-   │  pharmacies ──► main process: parse + validate
-   │  claims, reverts ──► process pool (one task per file): parse + validate
-   ▼
- silver ── scope, dedup, revert matching, enrichment → silver/ + quarantine/
-   ▼
- gold ──── reads silver/ from storage → goals 2–4 → quality gate
-   │        fail ──► gold not published, exit 1
-   ▼
- publish gold/ + _run_report.json
-```
+
+Every write to `output/` goes to a staging folder first and is then swapped in
+(see *Write-audit-publish* below). `scripts/reconcile.py` sits outside this
+flow: it reads `data/` and `output/gold/` and recomputes gold in SQLite.
 
 ```
 src/claims_pipeline/
