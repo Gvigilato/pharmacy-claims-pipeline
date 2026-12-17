@@ -10,7 +10,7 @@ import csv
 import json
 import math
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
@@ -113,10 +113,13 @@ def _positive(value: Any) -> float | None:
 
 
 def _timestamp(value: Any) -> datetime | None:
+    """Naive UTC: offsets are converted to UTC, values without one are taken as
+    UTC. Mixed formats then compare safely, and naive input is kept as is."""
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        ts = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except (AttributeError, ValueError):
         return None
+    return ts.astimezone(timezone.utc).replace(tzinfo=None) if ts.tzinfo else ts
 
 
 def _build(cls, obj: Any, fields: dict[str, Callable[[Any], Any]]):

@@ -91,7 +91,7 @@ SELECT npi, chain FROM (
 )
 WHERE rn = 1 AND npi <> '' AND chain <> '';
 
--- claims: schema validation -> scope -> last write wins by id
+-- claims: schema validation -> last write wins by id -> scope
 CREATE TABLE claims AS
 SELECT id, npi, ndc, price, quantity FROM (
     SELECT trim(json_extract(doc, '$.id'))  AS id,
@@ -107,9 +107,8 @@ SELECT id, npi, ndc, price, quantity FROM (
       AND {text_field('id')} AND {text_field('npi')} AND {text_field('ndc')}
       AND {positive_number('price')} AND {positive_number('quantity')}
       AND {valid_timestamp()}
-      AND trim(json_extract(doc, '$.npi')) IN (SELECT npi FROM pharmacies)
 )
-WHERE rn = 1;
+WHERE rn = 1 AND npi IN (SELECT npi FROM pharmacies);
 
 -- reverts: schema validation -> last write wins by id -> must hit a claim
 CREATE TABLE reverted_claims AS

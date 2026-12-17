@@ -96,14 +96,16 @@ def build_silver(pharmacy_results: Iterable[ParseResult],
         else:
             chain_of[ph.npi] = ph.chain
 
-    # Claims: only pharmacies from the dataset, then one event per id.
-    in_scope = []
-    for source, pos, claim in _flatten(claim_results, quarantine["claims"]):
+    # Claims: one event per id first, then scope. The latest version is the
+    # current state of the claim: if it points to an unknown pharmacy, the claim
+    # leaves silver, and an older in-scope version must not take its place.
+    claims = {}
+    latest = _last_write_wins(_flatten(claim_results, quarantine["claims"]), quarantine["claims"])
+    for cid, (source, pos, claim) in latest.items():
         if claim.npi in chain_of:
-            in_scope.append((source, pos, claim))
+            claims[cid] = claim
         else:
             quarantine["claims"].append(_quarantine(source, pos, "unknown_npi", claim))
-    claims = {cid: row[2] for cid, row in _last_write_wins(in_scope, quarantine["claims"]).items()}
 
     # Reverts: one event per id, and it must point to a silver claim.
     reverted_at: dict[str, str] = {}

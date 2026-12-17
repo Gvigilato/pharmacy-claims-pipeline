@@ -134,8 +134,13 @@ quarantine, not to the bin.
 1. **Validation.** A record is rejected if it is not an object, a required field
    is missing or empty, `price` or `quantity` is not a finite number `> 0`, or
    `timestamp` is not ISO-8601. Numeric strings are coerced. `quantity` may be
-   fractional (goal 4 expects values like `8.5`).
+   fractional (goal 4 expects values like `8.5`). Timestamps with an offset
+   (`Z`, `+02:00`) are converted to UTC; those without one are taken as UTC, so
+   mixed formats compare correctly. Silver stores them as UTC without a suffix.
 2. **Scope.** Only claims whose `npi` is in the pharmacy dataset reach silver.
+   It is checked after deduplication (rule 3), on the latest version of each
+   claim: if that version points to an unknown pharmacy, the claim leaves silver
+   instead of falling back to an older version.
 3. **Duplicates: last write wins.** Claims and reverts are deduplicated by `id`,
    keeping the latest `timestamp`; ties go to the last one read (files sorted by
    path, then position), so the result does not depend on arrival order. The
@@ -249,6 +254,12 @@ src/claims_pipeline/
   Each layer is written to a staging folder and swapped in whole, so readers
   never see a partial layer and a failed run leaves the previous gold intact.
   Re-runs on the same input give identical output.
+  * *Known limitation:* the swap is not strictly atomic. It deletes the old
+    folder and then renames the staging one, so for a moment the layer does not
+    exist, and a crash in between leaves it missing until the next run. A reader
+    may find no layer, never a half-written one. Making it atomic needs a
+    pointer to versioned folders (e.g. `gold/v<run_id>/` plus a `CURRENT` file
+    replaced with `os.replace`), or a table format such as Iceberg or Delta.
 
 ## Streaming and scaling
 

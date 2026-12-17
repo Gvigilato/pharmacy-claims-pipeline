@@ -1,4 +1,5 @@
 import json
+from datetime import datetime
 
 import pytest
 
@@ -22,6 +23,12 @@ def test_valid_claim_is_typed_and_coerced():
 ])
 def test_invalid_claim_reasons(patch, reason):
     assert to_claim({**claim("c1"), **patch}) == reason
+
+
+@pytest.mark.parametrize("raw", ["2024-01-01T12:00:00", "2024-01-01T12:00:00Z",
+                                 "2024-01-01T14:00:00+02:00"])
+def test_timestamps_are_normalized_to_naive_utc(raw):
+    assert to_claim(claim("c1", timestamp=raw)).timestamp == datetime(2024, 1, 1, 12)
 
 
 def test_pharmacy_key_can_be_npi_or_id():
